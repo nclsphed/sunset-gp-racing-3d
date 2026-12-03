@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sunset Grand Prix 3D</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: 100%; height: 100%; overflow: hidden; background: #10131c; font-family: Arial, Helvetica, sans-serif; color: #fff; }
+  #gl { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+  .hidden { display: none !important; }
+
+  /* ---- HUD ---- */
+  #hud { position: fixed; inset: 0; pointer-events: none; display: none; z-index: 5; }
+  .pill { position: absolute; background: rgba(12, 14, 22, 0.78); border: 1px solid rgba(255,255,255,0.16); border-radius: 10px; padding: 8px 14px; }
+  #hud-tl { top: 14px; left: 14px; }
+  #hud-tl .lap { font-size: 26px; font-weight: 900; letter-spacing: 1px; }
+  #hud-tl .pos { font-size: 19px; font-weight: 800; color: #ffd166; }
+  #hud-tr { top: 14px; right: 14px; text-align: right; }
+  #hud-tr .speed { font-size: 40px; font-weight: 900; line-height: 1; }
+  #hud-tr .speed small { font-size: 15px; font-weight: 700; color: #cfd6e4; }
+  #hud-tr .best { font-size: 13px; color: #cfd6e4; margin-top: 3px; }
+  #hud-bl { bottom: 14px; left: 14px; font-size: 15px; font-weight: 700; line-height: 1.5; }
+  #hud-bl .t { font-size: 17px; }
+  #minimap-wrap { position: absolute; right: 14px; bottom: 14px; background: rgba(12,14,22,0.78); border: 1px solid rgba(255,255,255,0.16); border-radius: 10px; padding: 6px; }
+  #minimap { display: block; width: 220px; height: 150px; }
+  #hud-msg { position: absolute; left: 50%; top: 34%; transform: translate(-50%, -50%); font-size: 92px; font-weight: 900; color: #ffd166; text-shadow: 0 4px 0 rgba(0,0,0,0.45), 0 0 34px rgba(255,209,102,0.45); }
+  #hud-hint { position: absolute; left: 50%; bottom: 16px; transform: translateX(-50%); font-size: 12px; color: rgba(255,255,255,0.75); background: rgba(12,14,22,0.6); padding: 5px 10px; border-radius: 8px; }
+
+  /* ---- Overlays ---- */
+  .overlay { position: fixed; inset: 0; z-index: 10; display: flex; align-items: center; justify-content: center; background: rgba(8, 10, 18, 0.62); }
+  /* The menu sits on the left so the live 3D car preview shows on the right. */
+  #menu.overlay { justify-content: flex-start; padding-left: 48px; background: linear-gradient(90deg, rgba(8,10,18,0.78) 0%, rgba(8,10,18,0.62) 55%, rgba(8,10,18,0.12) 100%); }
+  .panel { width: 600px; max-width: 92vw; max-height: 92vh; overflow-y: auto; background: #171b28; border: 1px solid rgba(255,255,255,0.14); border-radius: 16px; padding: 26px 30px; box-shadow: 0 18px 60px rgba(0,0,0,0.6); }
+  .panel h1 { font-size: 40px; font-weight: 900; letter-spacing: 1px; }
+  .panel h1 .accent { color: #ffd166; }
+  .panel h2 { font-size: 15px; color: #9aa3b8; font-weight: 700; margin: 4px 0 16px; }
+  .panel h3 { font-size: 13px; letter-spacing: 2px; color: #9aa3b8; margin: 18px 0 8px; }
+  .cards { display: flex; gap: 10px; }
+  .card { flex: 1; text-align: left; background: #222838; border: 2px solid transparent; border-radius: 12px; padding: 12px; color: #fff; cursor: pointer; font-family: inherit; }
+  .card:hover { border-color: #5b6b8c; }
+  .card.sel { border-color: #ffd166; background: #2b3247; }
+  .card .name { font-size: 16px; font-weight: 800; }
+  .card .tag { font-size: 12px; font-weight: 800; color: #ffd166; margin-top: 2px; }
+  .card .desc { font-size: 12px; color: #c6cddd; margin-top: 5px; line-height: 1.45; }
+  .card .swatch { width: 100%; height: 10px; border-radius: 5px; margin-top: 8px; }
+  .bigbtn { display: block; width: 100%; margin-top: 22px; padding: 15px; font-size: 20px; font-weight: 900; letter-spacing: 2px; color: #17130a; background: #ffd166; border: none; border-radius: 12px; cursor: pointer; font-family: inherit; }
+  .bigbtn:hover { background: #ffdd85; }
+  .ghostbtn { display: block; width: 100%; margin-top: 10px; padding: 11px; font-size: 14px; font-weight: 700; color: #fff; background: #262c3f; border: 1px solid rgba(255,255,255,0.18); border-radius: 10px; cursor: pointer; font-family: inherit; }
+  .ghostbtn:hover { background: #303752; }
+  .picked { font-size: 14px; color: #c6cddd; margin-top: 14px; }
+  .picked b { color: #fff; }
+  .keys { font-size: 14px; line-height: 2; color: #dfe4ef; }
+  .keys b { display: inline-block; min-width: 130px; color: #ffd166; }
+  #res-body { font-size: 17px; line-height: 1.9; margin-top: 8px; }
+  #fatal { position: fixed; inset: 0; z-index: 50; display: none; align-items: center; justify-content: center; background: #1a0d0d; color: #ffd9d9; font-size: 18px; line-height: 1.6; padding: 40px; text-align: center; }
+</style>
+</head>
+<body>
+<canvas id="gl"></canvas>
+
+<!-- HUD -->
+<div id="hud">
+  <div class="pill" id="hud-tl"><div class="lap" id="hud-lap">LAP 1/3</div><div class="pos" id="hud-pos">POS 6/6</div></div>
+  <div class="pill" id="hud-tr"><div class="speed"><span id="hud-speed">0</span> <small>km/h</small></div><div class="best" id="hud-best">BEST --:--.-</div></div>
+  <div class="pill" id="hud-bl"><div class="t" id="hud-time">TIME 0:00.0</div><div id="hud-laptime">LAP 0:00.0</div></div>
+  <div id="minimap-wrap"><canvas id="minimap" width="220" height="150"></canvas></div>
+  <div id="hud-msg"></div>
+  <div id="hud-hint">Arrows / WASD drive &nbsp;·&nbsp; SPACE drift &nbsp;·&nbsp; P pause &nbsp;·&nbsp; M mute &nbsp;·&nbsp; R reset</div>
+</div>
+
+<!-- MENU -->
+<div class="overlay" id="menu">
+  <div class="panel">
+    <h1>SUNSET <span class="accent">GRAND PRIX</span> 3D</h1>
+    <h2>Three circuits. Three cars. One champion. Beat the field over 3 laps.</h2>
+    <h3>CHOOSE TRACK</h3>
+    <div class="cards">
+      <button class="card sel" data-track="coast"><div class="name">Sunset Coast</div><div class="tag">Seaside loop</div><div class="desc">Wide sweepers by the sea. Fast and forgiving.</div><div class="swatch" style="background:#f7b267"></div></button>
+      <button class="card" data-track="alpine"><div class="name">Alpine Switchbacks</div><div class="tag">Mountain climb</div><div class="desc">Tight hairpins. Brake early or pay for it.</div><div class="swatch" style="background:#9fc3e0"></div></button>
+      <button class="card" data-track="city"><div class="name">Neon City</div><div class="tag">Street circuit</div><div class="desc">Long straights, square corners, neon nights.</div><div class="swatch" style="background:#7c5cbf"></div></button>
+    </div>
+    <h3>CHOOSE CAR</h3>
+    <div class="cards">
+      <button class="card sel" data-car="falcon"><div class="name">Falcon GT</div><div class="tag">TOP SPEED</div><div class="desc">Fastest top speed. Lazy in hairpins.</div><div class="swatch" style="background:#e63946"></div></button>
+      <button class="card" data-car="terra"><div class="name">Terra Grip</div><div class="tag">GRIP</div><div class="desc">Best grip. Steady in corners.</div><div class="swatch" style="background:#2a9d8f"></div></button>
+      <button class="card" data-car="spark"><div class="name">Spark Rookie</div><div class="tag">ACCELERATION</div><div class="desc">Quickest off the line. Nimble.</div><div class="swatch" style="background:#f4c531"></div></button>
+    </div>
+    <div class="picked">Track: <b id="track-name">Sunset Coast — Seaside loop · wide sweepers</b><br>Car: <b id="car-name">Falcon GT · Top speed — Fastest top speed. Lazy in hairpins.</b></div>
+    <button class="bigbtn" id="btn-start">START RACE</button>
+    <button class="ghostbtn" id="btn-help">HOW TO PLAY</button>
+  </div>
+</div>
+
+<!-- PAUSE -->
+<div class="overlay" id="pause" style="display:none">
+  <div class="panel">
+    <h1>PAUSED</h1>
+    <h2>Take a breath. The field waits for no one.</h2>
+    <button class="bigbtn" id="btn-resume">RESUME</button>
+    <button class="ghostbtn" id="btn-restart">RESTART RACE</button>
+    <button class="ghostbtn" id="btn-quit">QUIT TO MENU</button>
+  </div>
+</div>
+
+<!-- RESULTS -->
+<div class="overlay" id="results" style="display:none">
+  <div class="panel">
+    <h1 id="res-title">FINISH!</h1>
+    <h2>Sunset Grand Prix 3D — race complete</h2>
+    <div id="res-body"></div>
+    <button class="bigbtn" id="btn-again">RACE AGAIN</button>
+    <button class="ghostbtn" id="btn-change">CHANGE TRACK / CAR</button>
+  </div>
+</div>
+
+<!-- HELP -->
+<div class="overlay" id="help" style="display:none">
+  <div class="panel">
+    <h1>HOW TO PLAY</h1>
+    <h2>Win 3 laps against 5 rivals. Corners reward braking early.</h2>
+    <div class="keys">
+      <b>Arrows / WASD</b> steer, accelerate, brake<br>
+      <b>SPACE</b> drift (handbrake) — slide the tail out<br>
+      <b>P / Esc</b> pause &nbsp;·&nbsp; <b>M</b> mute &nbsp;·&nbsp; <b>R</b> reset to track<br>
+      <b>Off track</b> slows you down — stay on the asphalt<br>
+      <b>Drift</b> through hairpins to keep your speed up
+    </div>
+    <button class="bigbtn" id="btn-help-close">GOT IT</button>
+  </div>
+</div>
+
+<div id="fatal"></div>
+
+<script src="vendor/three.min.js"></script>
+<script src="src/rng.js"></script>
+<script src="src/tracks.js"></script>
+<script src="src/cars.js"></script>
+<script src="src/physics.js"></script>
+<script src="src/ai.js"></script>
+<script src="src/audio.js"></script>
+<script src="src/input.js"></script>
+<script src="src/render3d.js"></script>
+<script src="src/game.js"></script>
+<script src="src/main.js"></script>
+</body>
+</html>
